@@ -1,0 +1,94 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Chuva prevista</title>
+<meta name="claude:search" content="Comparação de chuva acumulada em 3, 5 e 7 dias entre fontes de previsão do tempo. A pessoa busca uma cidade e vê uma tabela por fonte.">
+<style>
+:root{box-sizing:border-box;--bg:#eef3f4;--card:#fff;--ink:#163a40;--bar:#9fd0e0;--note:#8a5a14;color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1d20;--card:#172a2f;--ink:#e3eff0;--bar:#2b6273;--note:#e0b566;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1d20;--card:#172a2f;--ink:#e3eff0;--bar:#2b6273;--note:#e0b566;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1rem}h1{font-size:1.4rem}
+form{display:flex;gap:.5rem}input,button{font:inherit;padding:.5rem;border-radius:6px;border:1px solid var(--bar);background:var(--card);color:var(--ink)}input{flex:1;min-width:0}
+table{width:100%;border-collapse:collapse;background:var(--card);margin-top:1rem;font-variant-numeric:tabular-nums}
+th,td{padding:.7rem .4rem;text-align:right;border-bottom:1px solid var(--bg)}th:first-child,td:first-child{text-align:left}td+td{white-space:nowrap}
+#aviso{color:var(--note)}
+.rola{overflow-x:auto}.rola td,.rola th{white-space:nowrap}
+</style></head><body><main>
+<h1>Comparação de chuva prevista</h1>
+<form id="f"><input id="q" value="Lages" aria-label="Cidade ou coordenada" placeholder="Cidade ou -27.81, -50.32"><button>Buscar</button></form>
+<p><button type="button" id="gps">Usar minha localização</button></p>
+<p id="aviso" role="status">Buscando…</p>
+<table><thead><tr><th>Fonte</th><th>3 dias</th><th>5 dias</th><th>7 dias</th></tr></thead><tbody id="t"></tbody></table>
+<h2>Dia a dia (mm)</h2><p id="nota"></p><div class="rola"><table id="d"></table></div>
+<p>Epagri/Ciram: previsão de até 5 dias, só em Santa Catarina. INMET: mede chuva já caída e exige token, por isso só aparece no app Streamlit.</p>
+</main><script>
+const M={"Open-Meteo":"best_match",ECMWF:"ecmwf_ifs025",GFS:"gfs_seamless",ICON:"icon_seamless"};
+const EXEMPLO=[["Yr (MET Norway)",7,14.4,56.6],["Open-Meteo",6.4,15.2,41.6],["ECMWF",16.6,21,56.6],["GFS",9.3,81.8,87],["ICON",14,23.7,60.1],["Epagri/Ciram (previsão)",null,null,null],["INMET (medição)",null,null,null]];
+async function ciram(c){
+  if(c.admin1!=="Santa Catarina")return [];
+  const B="https://ciram.epagri.sc.gov.br/api/prevmuni-server/resources/listaJson";
+  const n=s=>s.normalize("NFKD").replace(/[^\x00-\x7f]/g,"").toLowerCase().trim();
+  const m=(await get(B+"/muni")).find(x=>n(x.texto)===n(c.name));if(!m)return [];
+  const hoje=Date.parse(new Date().toLocaleDateString("en-CA",{timeZone:c.timezone})),dias=Array(7).fill(null);
+  for(const d of await get(B+"/prevMuniDia?cdCidade="+m.valor)){
+    const [a,b,y]=d.data.split("/"),i=(Date.parse(`${y}-${b}-${a}`)-hoje)/864e5,v=String(d.mmChuva??"").match(/\d+([.,]\d+)?/);
+    if(i>=0&&i<7&&v)dias[i]=Number(v[0].replace(",","."));
+  }
+  return dias;
+}
+const get=async u=>{const r=await fetch(u,{signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error(r.status);return r.json()};
+function desenhar(linhas){
+  const max=Math.max(1,...linhas.flatMap(l=>l.slice(1)).filter(v=>v!=null));
+  t.replaceChildren(...linhas.map(l=>{const tr=document.createElement("tr");
+    l.forEach((v,i)=>{const td=tr.insertCell();td.textContent=i==0?v:v==null?"—":v.toFixed(1)+" mm";
+      if(i&&v!=null)td.style.background=`linear-gradient(to left,var(--bar) ${v/max*100}%,transparent 0)`});
+    return tr}));
+}
+function porDia(fontes,fuso){
+  const linha=(tag,cel)=>{const tr=document.createElement("tr");for(const c of cel){const x=document.createElement(tag);x.textContent=c;tr.append(x)}return tr};
+  const hoje=Date.parse(new Date().toLocaleDateString("en-CA",{timeZone:fuso}));
+  d.replaceChildren(linha("th",["Dia",...fontes.map(f=>f[0].split(" (")[0])]),...[0,1,2,3,4,5,6].map(i=>
+    linha("td",[new Date(hoje+i*864e5).toLocaleDateString("pt-BR",{timeZone:"UTC",weekday:"short",day:"2-digit",month:"2-digit"}),...fontes.map(f=>f[1][i]==null?"—":f[1][i].toFixed(1))])));
+}
+const soma=(d,n)=>d.slice(0,n).length==n&&d.slice(0,n).every(v=>v!=null)?d.slice(0,n).reduce((a,b)=>a+b,0):null;
+async function yr(lat,lon,fuso){
+  const d=await get(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`);
+  const dia=x=>new Date(x).toLocaleDateString("en-CA",{timeZone:fuso}),hoje=Date.parse(dia(Date.now()));
+  const dias=Array(7).fill(null);let ate=0;
+  for(const s of d.properties.timeseries){const ini=Date.parse(s.time);if(ini<ate)continue;
+    const h=s.data.next_1_hours?1:6,b=s.data.next_1_hours||s.data.next_6_hours;if(!b)continue;
+    const i=(Date.parse(dia(ini))-hoje)/864e5;if(i>=0&&i<7)dias[i]+=b.details.precipitation_amount;ate=ini+h*36e5}
+  return dias;
+}
+async function local(txt){
+  const m=txt.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if(!m||Math.abs(m[1])>90||Math.abs(m[2])>180)return (await get(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&name=${encodeURIComponent(txt)}`)).results?.[0];
+  const c={name:`${m[1]}, ${m[2]}`,latitude:+m[1],longitude:+m[2],timezone:"America/Sao_Paulo",admin1:""};
+  try{const e=(await get(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=pt-BR&lat=${m[1]}&lon=${m[2]}`)).address;
+    const n=e.city||e.town||e.municipality||e.village;if(n){c.name=n;c.admin1=e.state}}catch{}
+  return c;
+}
+async function buscar(){
+  aviso.textContent="Buscando…";t.replaceChildren();d.replaceChildren();nota.textContent="";
+  try{
+    const c=await local(q.value);
+    if(!c){aviso.textContent="Cidade não encontrada. Confira o nome.";return}
+    const dados=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&daily=precipitation_sum&forecast_days=7&models=${Object.values(M)}`)).daily;
+    const y=await yr(c.latitude,c.longitude,c.timezone).catch(()=>[]);
+    const e=await ciram(c).catch(()=>[]);
+    const fontes=[["Epagri/Ciram (previsão)",e],["Yr (MET Norway)",y],...Object.entries(M).map(([n,m])=>[n,dados["precipitation_sum_"+m]||[]])];
+    porDia(fontes,c.timezone);
+    desenhar(fontes.map(([n,x])=>[n,soma(x,3),soma(x,5),soma(x,7)]));
+    aviso.textContent=`Previsão ao vivo para ${c.name}${c.admin1||c.country?", "+(c.admin1||c.country):""}.`+(y.length?" No Yr, hoje conta só o restante do dia.":" O Yr não respondeu.");
+  }catch(e){desenhar(EXEMPLO);
+    porDia(EXEMPLO.slice(0,5).map(([n,a,b,c])=>[n,[a/3,a/3,a/3,(b-a)/2,(b-a)/2,(c-b)/2,(c-b)/2]]),"America/Sao_Paulo");
+    nota.textContent="Exemplo: os totais do print foram divididos por igual entre os dias. Não é a previsão diária.";aviso.textContent="Demonstração: não foi possível buscar dados ao vivo. Estes são os valores do seu print, não a previsão atual."}
+}
+gps.onclick=()=>{
+  const falhou=()=>{aviso.textContent=location.protocol==="https:"?"Não foi possível obter a localização. Libere a permissão ou digite a coordenada.":"A localização não funciona com o arquivo baixado. Abra o app por um link https ou digite a coordenada."};
+  if(!navigator.geolocation)return falhou();
+  aviso.textContent="Obtendo localização…";
+  navigator.geolocation.getCurrentPosition(p=>{q.value=p.coords.latitude.toFixed(5)+", "+p.coords.longitude.toFixed(5);buscar()},falhou,{timeout:15000});
+};
+f.onsubmit=e=>{e.preventDefault();buscar()};buscar();
+</script></body></html>
