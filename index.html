@@ -12,7 +12,7 @@ form{display:flex;gap:.5rem}input,button{font:inherit;padding:.5rem;border-radiu
 table{width:100%;border-collapse:collapse;background:var(--card);margin-top:1rem;font-variant-numeric:tabular-nums}
 th,td{padding:.7rem .4rem;text-align:right;border-bottom:1px solid var(--bg)}th:first-child,td:first-child{text-align:left}td+td{white-space:nowrap}
 #aviso{color:var(--note)}
-.rola{overflow-x:auto}.rola td,.rola th{white-space:nowrap}
+.rola{overflow-x:auto}#hw{max-height:26rem;overflow:auto}#h th{position:sticky;top:0;background:var(--card)}#h td,#h th{white-space:nowrap}.rola td,.rola th{white-space:nowrap}
 </style></head><body><main>
 <h1>Comparação de chuva prevista</h1>
 <form id="f"><input id="q" value="Lages" aria-label="Cidade ou coordenada" placeholder="Cidade ou -27.81, -50.32"><button>Buscar</button></form>
@@ -20,6 +20,7 @@ th,td{padding:.7rem .4rem;text-align:right;border-bottom:1px solid var(--bg)}th:
 <p id="aviso" role="status">Buscando…</p>
 <table><thead><tr><th>Fonte</th><th>3 dias</th><th>5 dias</th><th>7 dias</th></tr></thead><tbody id="t"></tbody></table>
 <h2>Dia a dia (mm)</h2><p id="nota"></p><div class="rola"><table id="d"></table></div>
+<h2>Hora a hora (48 h)</h2><p id="notah">Aparece quando há dados ao vivo.</p><div id="hw" class="rola"><table id="h"></table></div>
 <p>Epagri/Ciram: previsão de até 5 dias, só em Santa Catarina. INMET: mede chuva já caída e exige token, por isso só aparece no app Streamlit.</p>
 </main><script>
 const M={"Open-Meteo":"best_match",ECMWF:"ecmwf_ifs025",GFS:"gfs_seamless",ICON:"icon_seamless"};
@@ -68,11 +69,23 @@ async function local(txt){
     const n=e.city||e.town||e.municipality||e.village;if(n){c.name=n;c.admin1=e.state}}catch{}
   return c;
 }
+async function horas(c){
+  const linha=(tag,cel)=>{const tr=document.createElement("tr");for(const v of cel){const x=document.createElement(tag);x.textContent=v;tr.append(x)}return tr};
+  try{
+    const x=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&forecast_hours=48&hourly=precipitation,precipitation_probability,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m`)).hourly;
+    const n=v=>v==null?"—":Math.round(v),dir=g=>g==null?"":["N","NE","L","SE","S","SO","O","NO"][Math.round(g/45)%8];
+    h.replaceChildren(linha("th",["Hora","Chuva (mm)","Chance","Umidade","Vento (km/h)","Rajada"]),...x.time.map((t,i)=>linha("td",[
+      `${t.slice(8,10)}/${t.slice(5,7)} ${t.slice(11,13)}h`,x.precipitation[i]?.toFixed(1)??"—",n(x.precipitation_probability[i])+"%",n(x.relative_humidity_2m[i])+"%",
+      `${n(x.wind_speed_10m[i])} ${dir(x.wind_direction_10m[i])}`,n(x.wind_gusts_10m[i])])));
+    notah.textContent="Fonte: Open-Meteo. A direção é de onde o vento vem.";
+  }catch{notah.textContent="Sem dados por hora agora. Tente buscar de novo."}
+}
 async function buscar(){
-  aviso.textContent="Buscando…";t.replaceChildren();d.replaceChildren();nota.textContent="";
+  aviso.textContent="Buscando…";t.replaceChildren();d.replaceChildren();nota.textContent="";h.replaceChildren();
   try{
     const c=await local(q.value);
     if(!c){aviso.textContent="Cidade não encontrada. Confira o nome.";return}
+    horas(c);
     const dados=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&daily=precipitation_sum&forecast_days=7&models=${Object.values(M)}`)).daily;
     const y=await yr(c.latitude,c.longitude,c.timezone).catch(()=>[]);
     const e=await ciram(c).catch(()=>[]);
