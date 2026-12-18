@@ -30,6 +30,19 @@ small,#aviso{color:var(--mut)}summary{cursor:pointer}h3{font-size:1rem;margin:16
 <div class="c" id="ja" hidden></div><div id="fontes"></div></section>
 <section id="dias" hidden></section>
 <section id="horas" hidden></section>
+<details class="c" id="ajuda"><summary><b>Como usar</b></summary>
+<h3>Para que serve</h3>
+<p>Comparar várias previsões de chuva num só lugar, para decidir com mais segurança (aplicação, plantio, colheita, deslocamento). Nenhuma fonte acerta sempre: quando elas concordam, a confiança é maior; quando divergem, vale ter cautela.</p>
+<h3>Como usar</h3>
+<p><b>1. Escolha o local.</b> Digite uma cidade ou uma coordenada (como -27.81, -50.32), ou toque em 📍 para usar a sua posição.</p>
+<p><b>2. Resumo.</b> O número grande é o valor do meio entre as fontes. As barras mostram cada fonte, e os botões trocam entre 3, 5 e 7 dias. Digite um volume em “Chance de acumular” para ver a porcentagem das simulações que chegam a ele. “Já choveu” mostra o que caiu nos últimos dias.</p>
+<p><b>3. Por dia.</b> Toque em um dia para ver o valor de cada fonte.</p>
+<p><b>4. Por hora.</b> Chuva, chance, umidade e vento das próximas 48 horas. A direção do vento é de onde ele vem.</p>
+<h3>Fontes</h3>
+<p>Epagri/Ciram (só Santa Catarina, até 5 dias), Yr (MET Norway), Open-Meteo, ECMWF, GFS e ICON. Um “—” significa que a fonte não tem dado para aquele período.</p>
+<h3>Cuidados</h3>
+<p>São estimativas de modelos que calculam em quadrículas de quilômetros: chuva localizada pode fugir da previsão, e “já choveu” não substitui um pluviômetro. Atualize a página antes de decidir.</p>
+</details>
 </main><script>
 const M={"Open-Meteo":"best_match",ECMWF:"ecmwf_ifs025",GFS:"gfs_seamless",ICON:"icon_seamless"};
 const EXEMPLO=[["Yr (MET Norway)",7,14.4,56.6],["Open-Meteo",6.4,15.2,41.6],["ECMWF",16.6,21,56.6],["GFS",9.3,81.8,87],["ICON",14,23.7,60.1],["Epagri/Ciram (previsão)",null,null,null],["INMET (medição)",null,null,null]];
