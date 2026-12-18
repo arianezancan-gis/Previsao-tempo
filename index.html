@@ -65,7 +65,6 @@ async function local(txt){
   return c;
 }
 let F=[],fuso="America/Sao_Paulo",n=3,E=null,P=null;
-const EXTRA={"GEM (Canadá)":"gem_seamless","UKMO (Reino Unido)":"ukmo_seamless","Météo-France":"meteofrance_seamless"};
 function extras(){
   const lim=+lim_.value;
   if(E&&E.length&&lim>0){pc.textContent=Math.round(E.filter(m=>soma(m,n)>=lim).length/E.length*100)+"%";pcn.textContent=`Em ${E.length} simulações do ECMWF, nos próximos ${n} dias.`}
@@ -77,10 +76,7 @@ async function conjunto(c){
   return Object.keys(h).filter(k=>/^precipitation(_member\d+)?$/.test(k)).map(k=>{const d=Array(7).fill(0);h[k].forEach((v,i)=>{if(i<168)d[Math.floor(i/24)]+=v||0});return d});
 }
 async function passado(c){return (await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&daily=precipitation_sum&past_days=7&forecast_days=1`)).daily.precipitation_sum.slice(0,7)}
-async function maisModelos(c){
-  const d=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&daily=precipitation_sum&forecast_days=7&models=${Object.values(EXTRA)}`)).daily;
-  return Object.entries(EXTRA).map(([k,m])=>[k,d["precipitation_sum_"+m]||[]]);
-}
+
 const meio=v=>{v=v.filter(x=>x!=null).sort((a,b)=>a-b);const k=v.length;return k?(v[(k-1)>>1]+v[k>>1])/2:null};
 const mm=v=>v==null?"—":v.toFixed(1).replace(".",",")+" mm";
 const barra=(v,max)=>`<div class="b"><i style="width:${v?v/max*100:0}%"></i></div>`;
@@ -116,9 +112,9 @@ async function buscar(){
     if(!c){aviso.textContent="Cidade não encontrada. Confira o nome.";return}
     fuso=c.timezone;porHora(c);
     const d=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(fuso)}&daily=precipitation_sum&forecast_days=7&models=${Object.values(M)}`)).daily;
-    const [y,e,mais,ens,pas]=await Promise.all([yr(c.latitude,c.longitude,fuso).catch(()=>[]),ciram(c).catch(()=>[]),maisModelos(c).catch(()=>[]),conjunto(c).catch(()=>null),passado(c).catch(()=>null)]);
+    const [y,e,ens,pas]=await Promise.all([yr(c.latitude,c.longitude,fuso).catch(()=>[]),ciram(c).catch(()=>[]),conjunto(c).catch(()=>null),passado(c).catch(()=>null)]);
     E=ens;P=pas;
-    mostrar([["Epagri/Ciram",e],["Yr (MET Norway)",y],...Object.entries(M).map(([k,m])=>[k,d["precipitation_sum_"+m]||[]]),...mais]);
+    mostrar([["Epagri/Ciram",e],["Yr (MET Norway)",y],...Object.entries(M).map(([k,m])=>[k,d["precipitation_sum_"+m]||[]])]);
     lugar.textContent=c.name+(c.admin1?", "+c.admin1:"");aviso.textContent="Previsão atualizada agora. Toque em um dia para ver cada fonte.";
   }catch{
     F=EXEMPLO.slice(0,5).map(([k,a,b,c])=>[k,{3:a,5:b,7:c}]);resumo();
