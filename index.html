@@ -26,7 +26,8 @@ small,#aviso{color:var(--mut)}summary{cursor:pointer}h3{font-size:1rem;margin:16
 <p id="lugar"></p><div id="grande">—</div><p id="faixa"></p></header>
 <p id="aviso" role="status">Buscando…</p>
 <nav id="abas"><button data-a="0" aria-pressed="true">Resumo</button><button data-a="1" aria-pressed="false">Por dia</button><button data-a="2" aria-pressed="false">Por hora</button></nav>
-<section><div id="per"></div><div id="fontes"></div></section>
+<section><div id="per"></div><div class="c"><label>Chance de acumular pelo menos <input id="lim_" type="number" value="20" min="1" inputmode="decimal" style="width:4.5rem;flex:none;border:1px solid var(--line)"> mm: <b id="pc">—</b></label><small id="pcn" style="display:block"></small></div>
+<div class="c" id="ja" hidden></div><div id="fontes"></div></section>
 <section id="dias" hidden></section>
 <section id="horas" hidden></section>
 </main><script>
@@ -63,7 +64,23 @@ async function local(txt){
     const n=e.city||e.town||e.municipality||e.village;if(n){c.name=n;c.admin1=e.state}}catch{}
   return c;
 }
-let F=[],fuso="America/Sao_Paulo",n=3;
+let F=[],fuso="America/Sao_Paulo",n=3,E=null,P=null;
+const EXTRA={"GEM (Canadá)":"gem_seamless","UKMO (Reino Unido)":"ukmo_seamless","Météo-France":"meteofrance_seamless"};
+function extras(){
+  const lim=+lim_.value;
+  if(E&&E.length&&lim>0){pc.textContent=Math.round(E.filter(m=>soma(m,n)>=lim).length/E.length*100)+"%";pcn.textContent=`Em ${E.length} simulações do ECMWF, nos próximos ${n} dias.`}
+  else{pc.textContent="—";pcn.textContent="Sem dados das simulações agora."}
+  ja.hidden=!P;if(P)ja.innerHTML=`Já choveu nos últimos ${n} dias: <b>${mm(P.slice(7-n).reduce((a,b)=>a+(b||0),0))}</b><small style="display:block">Estimativa de modelo, não medição no local.</small>`;
+}
+async function conjunto(c){
+  const h=(await get(`https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&models=ecmwf_ifs025&forecast_days=7&hourly=precipitation`)).hourly;
+  return Object.keys(h).filter(k=>/^precipitation(_member\d+)?$/.test(k)).map(k=>{const d=Array(7).fill(0);h[k].forEach((v,i)=>{if(i<168)d[Math.floor(i/24)]+=v||0});return d});
+}
+async function passado(c){return (await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&daily=precipitation_sum&past_days=7&forecast_days=1`)).daily.precipitation_sum.slice(0,7)}
+async function maisModelos(c){
+  const d=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&daily=precipitation_sum&forecast_days=7&models=${Object.values(EXTRA)}`)).daily;
+  return Object.entries(EXTRA).map(([k,m])=>[k,d["precipitation_sum_"+m]||[]]);
+}
 const meio=v=>{v=v.filter(x=>x!=null).sort((a,b)=>a-b);const k=v.length;return k?(v[(k-1)>>1]+v[k>>1])/2:null};
 const mm=v=>v==null?"—":v.toFixed(1).replace(".",",")+" mm";
 const barra=(v,max)=>`<div class="b"><i style="width:${v?v/max*100:0}%"></i></div>`;
@@ -71,7 +88,7 @@ const linha=(a,v,max)=>`<div class="l"><span>${a}</span><b>${mm(v)}</b></div>${b
 function resumo(){
   const v=F.map(f=>[f[0],f[1][n]]),ok=v.map(x=>x[1]).filter(x=>x!=null),max=Math.max(1,...ok);
   per.innerHTML=[3,5,7].map(k=>`<button data-n="${k}" aria-pressed="${k==n}">${k} dias</button>`).join("");
-  grande.textContent=mm(meio(ok));
+  grande.textContent=mm(meio(ok));extras();
   faixa.textContent=ok.length?`Em ${n} dias, as fontes vão de ${mm(Math.min(...ok))} a ${mm(Math.max(...ok))}. O número grande é o valor do meio.`:"";
   fontes.innerHTML=v.map(x=>`<div class="c">${linha(x[0],x[1],max)}</div>`).join("");
 }
@@ -93,14 +110,15 @@ function mostrar(lista){
   F=lista.map(([nome,d])=>[nome,{3:soma(d,3),5:soma(d,5),7:soma(d,7)}]);resumo();porDia(lista);
 }
 async function buscar(){
-  aviso.textContent="Buscando…";lugar.textContent=faixa.textContent="";grande.textContent="—";fontes.innerHTML=dias.innerHTML=horas.innerHTML="";F=[];
+  aviso.textContent="Buscando…";lugar.textContent=faixa.textContent="";grande.textContent="—";fontes.innerHTML=dias.innerHTML=horas.innerHTML="";F=[];E=P=null;
   try{
     const c=await local(q.value);
     if(!c){aviso.textContent="Cidade não encontrada. Confira o nome.";return}
     fuso=c.timezone;porHora(c);
     const d=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(fuso)}&daily=precipitation_sum&forecast_days=7&models=${Object.values(M)}`)).daily;
-    const [y,e]=await Promise.all([yr(c.latitude,c.longitude,fuso).catch(()=>[]),ciram(c).catch(()=>[])]);
-    mostrar([["Epagri/Ciram",e],["Yr (MET Norway)",y],...Object.entries(M).map(([k,m])=>[k,d["precipitation_sum_"+m]||[]])]);
+    const [y,e,mais,ens,pas]=await Promise.all([yr(c.latitude,c.longitude,fuso).catch(()=>[]),ciram(c).catch(()=>[]),maisModelos(c).catch(()=>[]),conjunto(c).catch(()=>null),passado(c).catch(()=>null)]);
+    E=ens;P=pas;
+    mostrar([["Epagri/Ciram",e],["Yr (MET Norway)",y],...Object.entries(M).map(([k,m])=>[k,d["precipitation_sum_"+m]||[]]),...mais]);
     lugar.textContent=c.name+(c.admin1?", "+c.admin1:"");aviso.textContent="Previsão atualizada agora. Toque em um dia para ver cada fonte.";
   }catch{
     F=EXEMPLO.slice(0,5).map(([k,a,b,c])=>[k,{3:a,5:b,7:c}]);resumo();
@@ -109,6 +127,7 @@ async function buscar(){
     aviso.textContent="Demonstração com os valores do seu print (dias divididos por igual). Não é a previsão atual.";
   }
 }
+lim_.oninput=extras;
 per.onclick=e=>{const b=e.target.closest("button");if(b){n=+b.dataset.n;resumo()}};
 abas.onclick=e=>{const b=e.target.closest("button");if(!b)return;const s=[document.querySelector("section"),dias,horas];
   [...abas.children].forEach((x,i)=>{x.setAttribute("aria-pressed",x==b);s[i].hidden=x!=b})};
