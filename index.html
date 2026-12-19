@@ -39,6 +39,9 @@ small,#aviso{color:var(--mut)}summary{cursor:pointer}h3{font-size:1rem;margin:16
 <label>Umidade mín. (%)<input id="l_umid" type="number" inputmode="decimal"></label>
 <label>Temperatura máx. (°C)<input id="l_temp" type="number" inputmode="decimal"></label>
 <label>Chance de chuva máx. (%)<input id="l_chance" type="number" inputmode="decimal"></label>
+<label>Horas secas depois (h)<input id="l_secas" type="number" inputmode="decimal"></label>
+<label>Delta T mín. (°C)<input id="l_dtmin" type="number" inputmode="decimal"></label>
+<label>Delta T máx. (°C)<input id="l_dtmax" type="number" inputmode="decimal"></label>
 </div></details>
 <div id="resj"></div><div id="horas"></div></section>
 <details class="c" id="ajuda"><summary><b>Como usar</b></summary>
@@ -48,7 +51,7 @@ small,#aviso{color:var(--mut)}summary{cursor:pointer}h3{font-size:1rem;margin:16
 <p><b>1. Escolha o local.</b> Digite uma cidade ou uma coordenada (como -27.81, -50.32), ou toque em 📍 para usar a sua posição.</p>
 <p><b>2. Resumo.</b> O número grande é o valor do meio entre as fontes. As barras mostram cada fonte, e os botões trocam entre 3, 5 e 7 dias. Digite um volume em “Chance de acumular” para ver a porcentagem das simulações que chegam a ele. “Já choveu” mostra o que caiu nos últimos dias.</p>
 <p><b>3. Por dia.</b> Toque em um dia para ver o valor de cada fonte.</p>
-<p><b>4. Por hora.</b> Chuva, chance, umidade e vento das próximas 48 horas. A direção do vento é de onde ele vem. Horas com a faixa verde atendem aos seus limites de pulverização (sem chuva, vento e umidade dentro do definido); as janelas de 2 horas ou mais aparecem no topo.</p>
+<p><b>4. Por hora.</b> Chuva, chance, umidade e vento das próximas 48 horas. A direção do vento é de onde ele vem. Horas com a faixa verde atendem aos seus limites de pulverização (sem chuva agora nem nas horas seguintes que você definir, e com vento, umidade e Delta T dentro do definido); as janelas de 2 horas ou mais aparecem no topo. O Delta T (ΔT) é a diferença entre a temperatura do ar e a do bulbo úmido, calculada com a temperatura e a umidade previstas: um valor muito alto indica evaporação rápida das gotas, e um muito baixo, ar muito úmido. A faixa inicial (2 a 8 °C) é só um ponto de partida; ajuste conforme o produto.</p>
 <p><b>Alerta de geada.</b> Aparece no Resumo quando a mínima prevista é de 3 °C ou menos (geada provável com 0 °C ou menos). É estimado pela temperatura do ar a 2 m, e a geada pode ocorrer com o ar um pouco mais quente em noites claras e sem vento.</p>
 <h3>Fontes</h3>
 <p>Epagri/Ciram (só Santa Catarina, até 5 dias), Yr (MET Norway), Open-Meteo, ECMWF, GFS e ICON. Um “—” significa que a fonte não tem dado para aquele período.</p>
@@ -119,21 +122,26 @@ function porDia(lista){
   dias.innerHTML=med.map((m,i)=>`<details class="c"><summary>${linha(new Date(hoje+i*864e5).toLocaleDateString("pt-BR",{timeZone:"UTC",weekday:"short",day:"2-digit",month:"2-digit"}),m,max)}</summary>${lista.map(f=>`<div class="l"><small>${f[0]}</small><small>${mm(f[1][i])}</small></div>`).join("")}</details>`).join("");
 }
 let H=null;
-const LIM={vento:10,rajada:20,umid:55,temp:30,chance:20};
+const LIM={vento:10,rajada:20,umid:55,temp:30,chance:20,secas:2,dtmin:2,dtmax:8};
+const deltaT=(T,R)=>{if(T==null||R==null)return null;return T-(T*Math.atan(0.151977*Math.sqrt(R+8.313659))+Math.atan(T+R)-Math.atan(R-1.676331)+0.00391838*Math.pow(R,1.5)*Math.atan(0.023101*R)-4.686035)};
 try{Object.assign(LIM,JSON.parse(localStorage.getItem("lim")||"{}"))}catch{}
 for(const k in LIM)window["l_"+k].value=LIM[k];
 limbox.oninput=()=>{for(const k in LIM){const v=parseFloat(window["l_"+k].value);if(!isNaN(v))LIM[k]=v}try{localStorage.setItem("lim",JSON.stringify(LIM))}catch{}renderH()};
 function renderH(){
   if(!H)return;
   const x=H,r=v=>v==null?"—":Math.round(v),dir=g=>g==null?"":["N","NE","L","SE","S","SO","O","NO"][Math.round(g/45)%8];
-  const bom=x.time.map((_,i)=>x.precipitation[i]===0&&(x.precipitation_probability[i]??100)<=LIM.chance&&(x.wind_speed_10m[i]??999)<=LIM.vento&&(x.wind_gusts_10m[i]??999)<=LIM.rajada&&(x.relative_humidity_2m[i]??0)>=LIM.umid&&(x.temperature_2m[i]??999)<=LIM.temp);
+  const dT=x.time.map((_,i)=>deltaT(x.temperature_2m[i],x.relative_humidity_2m[i])),n=x.time.length;
+  const bom=x.time.map((_,i)=>{
+    if(!(x.precipitation[i]===0&&(x.precipitation_probability[i]??100)<=LIM.chance&&(x.wind_speed_10m[i]??999)<=LIM.vento&&(x.wind_gusts_10m[i]??999)<=LIM.rajada&&(x.relative_humidity_2m[i]??0)>=LIM.umid&&(x.temperature_2m[i]??999)<=LIM.temp&&dT[i]!=null&&dT[i]>=LIM.dtmin&&dT[i]<=LIM.dtmax))return false;
+    for(let k=1;k<=LIM.secas;k++)if(i+k>=n||x.precipitation[i+k]!==0)return false;
+    return true});
   const dh=i=>x.time[i].slice(8,10)+"/"+x.time[i].slice(5,7)+" "+x.time[i].slice(11,13)+"h",j=[];
   for(let i=0;i<bom.length;){if(!bom[i]){i++;continue}let f=i;while(f+1<bom.length&&bom[f+1])f++;
     if(f>i)j.push(dh(i)+" às "+String((+x.time[f].slice(11,13)+1)%24).padStart(2,"0")+"h");i=f+1}
   resj.innerHTML=j.length?`<div class="c ok"><b>Janelas para pulverizar (${j.length})</b><br>${j.join("<br>")}</div>`:'<p class="c">Nenhuma janela de 2 horas ou mais com esses limites nas próximas 48 horas.</p>';
   let dia="";
   horas.innerHTML=x.time.map((t,i)=>{const d=t.slice(8,10)+"/"+t.slice(5,7),titulo=d!=dia?`<h3>${dia=d}</h3>`:"";
-    return titulo+`<div class="c hr${bom[i]?" ok":""}"><b>${t.slice(11,13)}h${bom[i]?" ✓":""}</b><div>${mm(x.precipitation[i])}<small>${r(x.precipitation_probability[i])}% de chance</small></div><div>${r(x.relative_humidity_2m[i])}%<small>umidade · ${r(x.temperature_2m[i])} °C</small></div><div>${r(x.wind_speed_10m[i])} km/h ${dir(x.wind_direction_10m[i])}<small>rajada ${r(x.wind_gusts_10m[i])}</small></div></div>`}).join("")+"<small>Fonte: Open-Meteo. A direção é de onde o vento vem.</small>";
+    return titulo+`<div class="c hr${bom[i]?" ok":""}"><b>${t.slice(11,13)}h${bom[i]?" ✓":""}</b><div>${mm(x.precipitation[i])}<small>${r(x.precipitation_probability[i])}% de chance</small></div><div>${r(x.relative_humidity_2m[i])}%<small>umid. · ${r(x.temperature_2m[i])} °C<br>ΔT ${dT[i]==null?"—":dT[i].toFixed(1).replace(".",",")}</small></div><div>${r(x.wind_speed_10m[i])} km/h ${dir(x.wind_direction_10m[i])}<small>rajada ${r(x.wind_gusts_10m[i])}</small></div></div>`}).join("")+"<small>Fonte: Open-Meteo. A direção é de onde o vento vem."+(LIM.secas>0?` As últimas ${LIM.secas} h da previsão não são marcadas, pois faltam dados para conferir as horas secas seguintes.`:"")+"</small>";
 }
 async function porHora(c){
   try{H=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&forecast_hours=48&hourly=precipitation,precipitation_probability,relative_humidity_2m,temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m`)).hourly;renderH()}
