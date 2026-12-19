@@ -20,16 +20,27 @@ nav button,#per button{flex:1;background:none;color:var(--mut);font-weight:600}
 .l{display:flex;justify-content:space-between;gap:8px}
 .b{height:8px;background:var(--line);border-radius:4px;margin-top:6px}.b i{display:block;height:100%;background:var(--rain);border-radius:4px}
 small,#aviso{color:var(--mut)}summary{cursor:pointer}h3{font-size:1rem;margin:16px 4px 8px}
-.hr{display:grid;grid-template-columns:3rem 1fr 1fr 1.4fr;gap:6px;align-items:center}.hr small{display:block}
+.hr{display:grid;grid-template-columns:3.6rem 1fr 1fr 1.4fr;gap:6px;align-items:center}.hr small{display:block}.ok{box-shadow:inset 4px 0 #2e9e5b}
+.lim{display:grid;grid-template-columns:1fr 1fr;gap:8px}.lim label{font-size:.85rem;color:var(--mut)}.lim input{width:100%;border:1px solid var(--line);margin-top:4px}
 </style></head><body><main>
 <header><form id="f"><input id="q" value="Lages" aria-label="Cidade ou coordenada" placeholder="Cidade ou -27.81, -50.32"><button>Buscar</button><button type="button" id="gps" aria-label="Usar minha localização">📍</button></form>
 <p id="lugar"></p><div id="grande">—</div><p id="faixa"></p></header>
 <p id="aviso" role="status">Buscando…</p>
 <nav id="abas"><button data-a="0" aria-pressed="true">Resumo</button><button data-a="1" aria-pressed="false">Por dia</button><button data-a="2" aria-pressed="false">Por hora</button></nav>
 <section><div id="per"></div><div class="c"><label>Chance de acumular pelo menos <input id="lim_" type="number" value="20" min="1" inputmode="decimal" style="width:4.5rem;flex:none;border:1px solid var(--line)"> mm: <b id="pc">—</b></label><small id="pcn" style="display:block"></small></div>
-<div class="c" id="ja" hidden></div><div id="fontes"></div></section>
+<div class="c" id="ja" hidden></div><div class="c" id="gel" hidden></div><div id="fontes"></div></section>
 <section id="dias" hidden></section>
-<section id="horas" hidden></section>
+<section id="horasw" hidden>
+<details class="c"><summary><b>Janela de pulverização</b> · limites</summary>
+<p><small>Ajuste conforme a bula do produto e a recomendação técnica. Os valores iniciais são só um ponto de partida.</small></p>
+<div class="lim" id="limbox">
+<label>Vento máx. (km/h)<input id="l_vento" type="number" inputmode="decimal"></label>
+<label>Rajada máx. (km/h)<input id="l_rajada" type="number" inputmode="decimal"></label>
+<label>Umidade mín. (%)<input id="l_umid" type="number" inputmode="decimal"></label>
+<label>Temperatura máx. (°C)<input id="l_temp" type="number" inputmode="decimal"></label>
+<label>Chance de chuva máx. (%)<input id="l_chance" type="number" inputmode="decimal"></label>
+</div></details>
+<div id="resj"></div><div id="horas"></div></section>
 <details class="c" id="ajuda"><summary><b>Como usar</b></summary>
 <h3>Para que serve</h3>
 <p>Comparar várias previsões de chuva num só lugar, para decidir com mais segurança (aplicação, plantio, colheita, deslocamento). Nenhuma fonte acerta sempre: quando elas concordam, a confiança é maior; quando divergem, vale ter cautela.</p>
@@ -37,7 +48,8 @@ small,#aviso{color:var(--mut)}summary{cursor:pointer}h3{font-size:1rem;margin:16
 <p><b>1. Escolha o local.</b> Digite uma cidade ou uma coordenada (como -27.81, -50.32), ou toque em 📍 para usar a sua posição.</p>
 <p><b>2. Resumo.</b> O número grande é o valor do meio entre as fontes. As barras mostram cada fonte, e os botões trocam entre 3, 5 e 7 dias. Digite um volume em “Chance de acumular” para ver a porcentagem das simulações que chegam a ele. “Já choveu” mostra o que caiu nos últimos dias.</p>
 <p><b>3. Por dia.</b> Toque em um dia para ver o valor de cada fonte.</p>
-<p><b>4. Por hora.</b> Chuva, chance, umidade e vento das próximas 48 horas. A direção do vento é de onde ele vem.</p>
+<p><b>4. Por hora.</b> Chuva, chance, umidade e vento das próximas 48 horas. A direção do vento é de onde ele vem. Horas com a faixa verde atendem aos seus limites de pulverização (sem chuva, vento e umidade dentro do definido); as janelas de 2 horas ou mais aparecem no topo.</p>
+<p><b>Alerta de geada.</b> Aparece no Resumo quando a mínima prevista é de 3 °C ou menos (geada provável com 0 °C ou menos). É estimado pela temperatura do ar a 2 m, e a geada pode ocorrer com o ar um pouco mais quente em noites claras e sem vento.</p>
 <h3>Fontes</h3>
 <p>Epagri/Ciram (só Santa Catarina, até 5 dias), Yr (MET Norway), Open-Meteo, ECMWF, GFS e ICON. Um “—” significa que a fonte não tem dado para aquele período.</p>
 <h3>Cuidados</h3>
@@ -106,24 +118,44 @@ function porDia(lista){
   const med=[0,1,2,3,4,5,6].map(i=>meio(lista.map(f=>f[1][i]))),max=Math.max(1,...lista.flatMap(f=>f[1]).filter(x=>x!=null));
   dias.innerHTML=med.map((m,i)=>`<details class="c"><summary>${linha(new Date(hoje+i*864e5).toLocaleDateString("pt-BR",{timeZone:"UTC",weekday:"short",day:"2-digit",month:"2-digit"}),m,max)}</summary>${lista.map(f=>`<div class="l"><small>${f[0]}</small><small>${mm(f[1][i])}</small></div>`).join("")}</details>`).join("");
 }
+let H=null;
+const LIM={vento:10,rajada:20,umid:55,temp:30,chance:20};
+try{Object.assign(LIM,JSON.parse(localStorage.getItem("lim")||"{}"))}catch{}
+for(const k in LIM)window["l_"+k].value=LIM[k];
+limbox.oninput=()=>{for(const k in LIM){const v=parseFloat(window["l_"+k].value);if(!isNaN(v))LIM[k]=v}try{localStorage.setItem("lim",JSON.stringify(LIM))}catch{}renderH()};
+function renderH(){
+  if(!H)return;
+  const x=H,r=v=>v==null?"—":Math.round(v),dir=g=>g==null?"":["N","NE","L","SE","S","SO","O","NO"][Math.round(g/45)%8];
+  const bom=x.time.map((_,i)=>x.precipitation[i]===0&&(x.precipitation_probability[i]??100)<=LIM.chance&&(x.wind_speed_10m[i]??999)<=LIM.vento&&(x.wind_gusts_10m[i]??999)<=LIM.rajada&&(x.relative_humidity_2m[i]??0)>=LIM.umid&&(x.temperature_2m[i]??999)<=LIM.temp);
+  const dh=i=>x.time[i].slice(8,10)+"/"+x.time[i].slice(5,7)+" "+x.time[i].slice(11,13)+"h",j=[];
+  for(let i=0;i<bom.length;){if(!bom[i]){i++;continue}let f=i;while(f+1<bom.length&&bom[f+1])f++;
+    if(f>i)j.push(dh(i)+" às "+String((+x.time[f].slice(11,13)+1)%24).padStart(2,"0")+"h");i=f+1}
+  resj.innerHTML=j.length?`<div class="c ok"><b>Janelas para pulverizar (${j.length})</b><br>${j.join("<br>")}</div>`:'<p class="c">Nenhuma janela de 2 horas ou mais com esses limites nas próximas 48 horas.</p>';
+  let dia="";
+  horas.innerHTML=x.time.map((t,i)=>{const d=t.slice(8,10)+"/"+t.slice(5,7),titulo=d!=dia?`<h3>${dia=d}</h3>`:"";
+    return titulo+`<div class="c hr${bom[i]?" ok":""}"><b>${t.slice(11,13)}h${bom[i]?" ✓":""}</b><div>${mm(x.precipitation[i])}<small>${r(x.precipitation_probability[i])}% de chance</small></div><div>${r(x.relative_humidity_2m[i])}%<small>umidade · ${r(x.temperature_2m[i])} °C</small></div><div>${r(x.wind_speed_10m[i])} km/h ${dir(x.wind_direction_10m[i])}<small>rajada ${r(x.wind_gusts_10m[i])}</small></div></div>`}).join("")+"<small>Fonte: Open-Meteo. A direção é de onde o vento vem.</small>";
+}
 async function porHora(c){
+  try{H=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&forecast_hours=48&hourly=precipitation,precipitation_probability,relative_humidity_2m,temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m`)).hourly;renderH()}
+  catch{H=null;resj.innerHTML="";horas.innerHTML='<p class="c">Sem dados por hora agora. Tente buscar de novo.</p>'}
+}
+async function geada(c){
   try{
-    const x=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&forecast_hours=48&hourly=precipitation,precipitation_probability,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m`)).hourly;
-    const r=v=>v==null?"—":Math.round(v),dir=g=>g==null?"":["N","NE","L","SE","S","SO","O","NO"][Math.round(g/45)%8];
-    let dia="";
-    horas.innerHTML=x.time.map((t,i)=>{const d=t.slice(8,10)+"/"+t.slice(5,7),titulo=d!=dia?`<h3>${dia=d}</h3>`:"";
-      return titulo+`<div class="c hr"><b>${t.slice(11,13)}h</b><div>${mm(x.precipitation[i])}<small>${r(x.precipitation_probability[i])}% de chance</small></div><div>${r(x.relative_humidity_2m[i])}%<small>umidade</small></div><div>${r(x.wind_speed_10m[i])} km/h ${dir(x.wind_direction_10m[i])}<small>rajada ${r(x.wind_gusts_10m[i])}</small></div></div>`}).join("")+"<small>Fonte: Open-Meteo. A direção é de onde o vento vem.</small>";
-  }catch{horas.innerHTML='<p class="c">Sem dados por hora agora. Tente buscar de novo.</p>'}
+    const d=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(c.timezone)}&daily=temperature_2m_min&forecast_days=7`)).daily;
+    const L=d.time.map((t,i)=>[t,d.temperature_2m_min[i]]).filter(([,m])=>m!=null&&m<=3),fm=m=>m.toFixed(1).replace(".",",");
+    gel.hidden=false;
+    gel.innerHTML=L.length?`<b>❄️ Alerta de geada</b><br>${L.map(([t,m])=>`${t.slice(8,10)}/${t.slice(5,7)}: mínima de ${fm(m)} °C, ${m<=0?"geada provável":"risco de geada"}`).join("<br>")}<small style="display:block">Estimativa pela temperatura do ar a 2 m. Em noites claras e sem vento, pode gear com o ar um pouco acima de 0 °C.</small>`:'<b>Geada</b>: sem risco nos próximos 7 dias (mínimas acima de 3 °C).';
+  }catch{gel.hidden=true}
 }
 function mostrar(lista){
   F=lista.map(([nome,d])=>[nome,{3:soma(d,3),5:soma(d,5),7:soma(d,7)}]);resumo();porDia(lista);
 }
 async function buscar(){
-  aviso.textContent="Buscando…";lugar.textContent=faixa.textContent="";grande.textContent="—";fontes.innerHTML=dias.innerHTML=horas.innerHTML="";F=[];E=P=null;
+  aviso.textContent="Buscando…";lugar.textContent=faixa.textContent="";grande.textContent="—";fontes.innerHTML=dias.innerHTML=horas.innerHTML="";F=[];E=P=H=null;gel.hidden=true;resj.innerHTML="";
   try{
     const c=await local(q.value);
     if(!c){aviso.textContent="Cidade não encontrada. Confira o nome.";return}
-    fuso=c.timezone;porHora(c);
+    fuso=c.timezone;porHora(c);geada(c);
     const d=(await get(`https://api.open-meteo.com/v1/forecast?latitude=${c.latitude}&longitude=${c.longitude}&timezone=${encodeURIComponent(fuso)}&daily=precipitation_sum&forecast_days=7&models=${Object.values(M)}`)).daily;
     const [y,e,ens,pas]=await Promise.all([yr(c.latitude,c.longitude,fuso).catch(()=>[]),ciram(c).catch(()=>[]),conjunto(c).catch(()=>null),passado(c).catch(()=>null)]);
     E=ens;P=pas;
@@ -138,7 +170,7 @@ async function buscar(){
 }
 lim_.oninput=extras;
 per.onclick=e=>{const b=e.target.closest("button");if(b){n=+b.dataset.n;resumo()}};
-abas.onclick=e=>{const b=e.target.closest("button");if(!b)return;const s=[document.querySelector("section"),dias,horas];
+abas.onclick=e=>{const b=e.target.closest("button");if(!b)return;const s=[document.querySelector("section"),dias,horasw];
   [...abas.children].forEach((x,i)=>{x.setAttribute("aria-pressed",x==b);s[i].hidden=x!=b})};
 gps.onclick=()=>{
   const falhou=()=>{aviso.textContent=location.protocol==="https:"?"Não foi possível obter a localização. Libere a permissão ou digite a coordenada.":"A localização não funciona com o arquivo baixado. Abra o app por um link https ou digite a coordenada."};
